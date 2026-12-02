@@ -763,8 +763,11 @@ def _querylist(items, sep, encoding):
     terms = []
     append = terms.append
     safe = _SAFE_QUERY.replace(sep, "")
+    # "=" separates a name from its value, so it must not appear unencoded in
+    # a name, or getquerylist() would split the name at it
+    namesafe = safe.replace("=", "")
     for key, value in items:
-        name = uriencode(key, safe, encoding)
+        name = uriencode(key, namesafe, encoding)
         if value is None:
             append(name)
         elif isinstance(value, (bytes, str)):
