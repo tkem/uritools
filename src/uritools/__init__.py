@@ -670,6 +670,7 @@ _SAFE_USERINFO = SUB_DELIMS + ":"
 _SAFE_HOST = SUB_DELIMS
 _SAFE_PATH = SUB_DELIMS + ":@/"
 _SAFE_QUERY = SUB_DELIMS + ":@/?"
+_SAFE_QUERY_NAME = (SUB_DELIMS + ":@/?").replace("=", "")
 _SAFE_FRAGMENT = SUB_DELIMS + ":@/?"
 
 
@@ -765,9 +766,7 @@ def _querylist(items, sep, encoding):
     terms = []
     append = terms.append
     safe = _SAFE_QUERY.replace(sep, "")
-    # "=" separates a name from its value, so it must not appear unencoded in
-    # a name, or getquerylist() would split the name at it
-    namesafe = safe.replace("=", "")
+    namesafe = _SAFE_QUERY_NAME.replace(sep, "")
     for key, value in items:
         name = uriencode(key, namesafe, encoding)
         if value is None:
