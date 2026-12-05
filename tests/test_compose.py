@@ -271,9 +271,13 @@ class ComposeTest(unittest.TestCase):
             # "=" in a name is encoded so it is not taken as the name/value
             # separator; "=" in a value is left as data
             ("?a%3Db=c", [("a=b", "c")]),
+            ("?a%3Db=c", [(b"a=b", b"c")]),
             ("?a%3Db=c", {"a=b": "c"}),
+            ("?a%3Db=c", {b"a=b": b"c"}),
             ("?a%3Db", [("a=b", None)]),
+            ("?a%3Db", [(b"a=b", None)]),
             ("?name=a=b=c", {"name": "a=b=c"}),
+            ("?name=a=b=c", {b"name": b"a=b=c"}),
         ]
         for uri, query in cases:
             self.check(uri, query=query)
