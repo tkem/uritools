@@ -104,7 +104,7 @@ class JoinTest(unittest.TestCase):
         self.check("../foo/", "../bar", "../bar")
 
     def test_path_traversal_limits(self):
-        self.assertEqual(urijoin("http://a/", "../" * 100), "http://a/")
+        self.check("http://a/", "../" * 100, "http://a/")
 
     def test_type_errors(self):
         for value in (None, True, 42, 3.14, ["foo"], bytearray(b"foo")):

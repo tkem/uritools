@@ -311,14 +311,22 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(urisplit(uri).getauthority(default), authority)
             self.assertEqual(urisplit(uri.encode()).getauthority(default), authority)
         for uri in ["http://[::1/", "http://::1]/"]:
-            with self.assertRaises(ValueError, msg="%r" % uri):
+            with self.assertRaisesRegex(
+                ValueError, "mismatched brackets", msg="%r" % uri
+            ):
                 urisplit(uri).getauthority()
-            with self.assertRaises(ValueError, msg="%r" % uri):
+            with self.assertRaisesRegex(
+                ValueError, "mismatched brackets", msg="%r" % uri
+            ):
                 urisplit(uri.encode()).getauthority()
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(TypeError, "Invalid default type"):
             urisplit("").getauthority(42)  # type: ignore
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(TypeError, "Invalid default type"):
+            urisplit(b"").getauthority(42)  # type: ignore
+        with self.assertRaisesRegex(ValueError, "Invalid default length"):
             urisplit("").getauthority(("userinfo", "test.python.org"))  # type: ignore
+        with self.assertRaisesRegex(ValueError, "Invalid default length"):
+            urisplit(b"").getauthority((b"userinfo", b"test.python.org"))  # type: ignore
 
     def test_gethost(self):
         from ipaddress import IPv4Address, IPv6Address
@@ -332,9 +340,13 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(urisplit(uri).gethost(), host)
             self.assertEqual(urisplit(uri.encode()).gethost(), host)
         for uri in ["http://[::1/", "http://::1]/"]:
-            with self.assertRaises(ValueError, msg="%r" % uri):
+            with self.assertRaisesRegex(
+                ValueError, "mismatched brackets", msg="%r" % uri
+            ):
                 urisplit(uri).gethost()
-            with self.assertRaises(ValueError, msg="%r" % uri):
+            with self.assertRaisesRegex(
+                ValueError, "mismatched brackets", msg="%r" % uri
+            ):
                 urisplit(uri.encode()).gethost()
 
     def test_getport(self):
@@ -343,6 +355,14 @@ class SplitTest(unittest.TestCase):
             assert result.authority is not None
             if result.authority.endswith(":"):
                 self.assertEqual(result.port, "")
+            else:
+                self.assertEqual(result.port, None)
+            self.assertEqual(result.gethost(), "bar")
+            self.assertEqual(result.getport(8000), 8000)
+            result = urisplit(uri.encode())
+            assert result.authority is not None
+            if result.authority.endswith(b":"):
+                self.assertEqual(result.port, b"")
             else:
                 self.assertEqual(result.port, None)
             self.assertEqual(result.gethost(), "bar")
@@ -418,28 +438,36 @@ class SplitTest(unittest.TestCase):
             ("?a=1&a=2", [("a", "1"), ("a", "2")], {"a": ["1", "2"]}),
         ]
         for query, querylist, querydict in cases:
-            parts = urisplit(query)
-            self.assertEqual(
-                parts.getquerylist(),
-                querylist,
-                "Error parsing query list for %r" % query,
-            )
-            self.assertEqual(
-                parts.getquerydict(),
-                querydict,
-                "Error parsing query dict for %r" % query,
-            )
+            for parts in (urisplit(query), urisplit(query.encode())):
+                self.assertEqual(
+                    parts.getquerylist(),
+                    querylist,
+                    "Error parsing query list for %r" % query,
+                )
+                self.assertEqual(
+                    parts.getquerydict(),
+                    querydict,
+                    "Error parsing query dict for %r" % query,
+                )
 
     def test_getquerysep(self):
         cases = [
             ("&", "?a=b", [("a", "b")]),
+            (b"&", b"?a=b", [("a", "b")]),
             (";", "?a=b", [("a", "b")]),
+            (b";", b"?a=b", [("a", "b")]),
             ("&", "?a=a+b&b=b+c", [("a", "a+b"), ("b", "b+c")]),
+            (b"&", b"?a=a+b&b=b+c", [("a", "a+b"), ("b", "b+c")]),
             (";", "?a=a+b;b=b+c", [("a", "a+b"), ("b", "b+c")]),
+            (b";", b"?a=a+b;b=b+c", [("a", "a+b"), ("b", "b+c")]),
             ("&", "?a=a+b;b=b+c", [("a", "a+b;b=b+c")]),
+            (b"&", b"?a=a+b;b=b+c", [("a", "a+b;b=b+c")]),
             (";", "?a=a+b&b=b+c", [("a", "a+b&b=b+c")]),
+            (b";", b"?a=a+b&b=b+c", [("a", "a+b&b=b+c")]),
             ("&", "?a&b", [("a", None), ("b", None)]),
+            (b"&", b"?a&b", [("a", None), ("b", None)]),
             (";", "?a;b", [("a", None), ("b", None)]),
+            (b";", b"?a;b", [("a", None), ("b", None)]),
             (b"&", "?a&b", [("a", None), ("b", None)]),
             ("&", b"?a&b", [("a", None), ("b", None)]),
         ]
@@ -452,9 +480,13 @@ class SplitTest(unittest.TestCase):
             )
         for sep in (None, True, 42, 3.14, ["&"], bytearray(b"&")):
             for parts in (urisplit("?a=b"), urisplit(b"?a=b")):
-                with self.assertRaises(TypeError, msg="sep=%r" % sep):
+                with self.assertRaisesRegex(
+                    TypeError, "Invalid separator type", msg="sep=%r" % sep
+                ):
                     parts.getquerylist(sep)  # type: ignore
-                with self.assertRaises(TypeError, msg="sep=%r" % sep):
+                with self.assertRaisesRegex(
+                    TypeError, "Invalid separator type", msg="sep=%r" % sep
+                ):
                     parts.getquerydict(sep)  # type: ignore
 
     def test_ipv4_literal(self):
@@ -462,6 +494,7 @@ class SplitTest(unittest.TestCase):
             ("http://12.34.56.78/foo/", "12.34.56.78", None),
             ("http://12.34.56.78:/foo/", "12.34.56.78", None),
             ("http://12.34.56.78:5432/foo/", "12.34.56.78", 5432),
+            ("http://1.2.3.4:6789/foo/", "1.2.3.4", 6789),
         ]
         for uri, host, port in cases:
             for parts in (urisplit(uri), urisplit(uri.encode("ascii"))):
@@ -527,8 +560,8 @@ class SplitTest(unittest.TestCase):
                 self.assertEqual(port, parts.getport())
 
     def test_ipv4_mapped_literal(self):
-        # since Python 3.13, the "alternative form" is used for
-        # IPv4-mapped addresses, see RFC 4291 2.2 p.3
+        # Since Python 3.13, the "alternative form" is used for
+        # IPv4-mapped addresses, see RFC 4291 2.2 p.3.
         cases = [
             (
                 "http://[::12.34.56.78]:5432/foo/",
@@ -645,13 +678,13 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(parts.getquerylist(encoding=None), [(b"name", b"foo bar")])
 
     def test_encoding_none_defaults(self):
-        parts = urisplit("")
-        self.assertEqual(parts.getuserinfo(encoding=None), None)
-        self.assertEqual(parts.getquery(encoding=None), None)
-        self.assertEqual(parts.getfragment(encoding=None), None)
-        self.assertEqual(parts.getpath(encoding=None), b"")
-        self.assertEqual(parts.getquerylist(encoding=None), [])
-        self.assertEqual(dict(parts.getquerydict(encoding=None)), {})
+        for parts in (urisplit(""), urisplit(b"")):
+            self.assertEqual(parts.getuserinfo(encoding=None), None)
+            self.assertEqual(parts.getquery(encoding=None), None)
+            self.assertEqual(parts.getfragment(encoding=None), None)
+            self.assertEqual(parts.getpath(encoding=None), b"")
+            self.assertEqual(parts.getquerylist(encoding=None), [])
+            self.assertEqual(dict(parts.getquerydict(encoding=None)), {})
 
     def test_host_numeric(self):
         # RFC 3986 3.2.2: a registered name may consist of digits only
