@@ -62,18 +62,39 @@ class DefragResult(NamedTuple, Generic[AnyStr]):
     @overload
     def getfragment(
         self,
-        default: str | None = ...,
+        default: None = ...,
         encoding: str = ...,
         errors: str = ...,
     ) -> str | None: ...
     @overload
     def getfragment(
         self,
-        default: bytes | None = ...,
+        default: str,
+        encoding: str = ...,
+        errors: str = ...,
+    ) -> str: ...
+    @overload
+    def getfragment(
+        self,
+        default: None = ...,
         *,
         encoding: None,
         errors: str = ...,
     ) -> bytes | None: ...
+    @overload
+    def getfragment(
+        self,
+        default: None,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes | None: ...
+    @overload
+    def getfragment(
+        self,
+        default: bytes,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes: ...
 
 class SplitResult(NamedTuple, Generic[AnyStr]):
     scheme: AnyStr | None
@@ -88,7 +109,10 @@ class SplitResult(NamedTuple, Generic[AnyStr]):
     @property
     def port(self) -> AnyStr | None: ...
     def geturi(self) -> AnyStr: ...
-    def getscheme(self, default: str | None = ...) -> str | None: ...
+    @overload
+    def getscheme(self, default: None = ...) -> str | None: ...
+    @overload
+    def getscheme(self, default: str) -> str: ...
     @overload
     def getauthority(
         self,
@@ -113,26 +137,68 @@ class SplitResult(NamedTuple, Generic[AnyStr]):
         int | None,
     ]: ...
     @overload
+    def getauthority(
+        self,
+        default: tuple[Any, Any, Any] | None,
+        encoding: None,
+        errors: str = ...,
+    ) -> tuple[
+        bytes | None,
+        str | ipaddress.IPv4Address | ipaddress.IPv6Address | None,
+        int | None,
+    ]: ...
+    @overload
     def getuserinfo(
         self,
-        default: str | None = ...,
+        default: None = ...,
         encoding: str = ...,
         errors: str = ...,
     ) -> str | None: ...
     @overload
     def getuserinfo(
         self,
-        default: bytes | None = ...,
+        default: str,
+        encoding: str = ...,
+        errors: str = ...,
+    ) -> str: ...
+    @overload
+    def getuserinfo(
+        self,
+        default: None = ...,
         *,
         encoding: None,
         errors: str = ...,
     ) -> bytes | None: ...
+    @overload
+    def getuserinfo(
+        self,
+        default: None,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes | None: ...
+    @overload
+    def getuserinfo(
+        self,
+        default: bytes,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes: ...
+    @overload
     def gethost(
         self,
-        default: str | ipaddress.IPv4Address | ipaddress.IPv6Address | None = ...,
+        default: None = ...,
         errors: str = ...,
     ) -> str | ipaddress.IPv4Address | ipaddress.IPv6Address | None: ...
-    def getport(self, default: int | None = ...) -> int | None: ...
+    @overload
+    def gethost(
+        self,
+        default: str | ipaddress.IPv4Address | ipaddress.IPv6Address,
+        errors: str = ...,
+    ) -> str | ipaddress.IPv4Address | ipaddress.IPv6Address: ...
+    @overload
+    def getport(self, default: None = ...) -> int | None: ...
+    @overload
+    def getport(self, default: int) -> int: ...
     @overload
     def getpath(self, encoding: str = ..., errors: str = ...) -> str: ...
     @overload
@@ -140,18 +206,39 @@ class SplitResult(NamedTuple, Generic[AnyStr]):
     @overload
     def getquery(
         self,
-        default: str | None = ...,
+        default: None = ...,
         encoding: str = ...,
         errors: str = ...,
     ) -> str | None: ...
     @overload
     def getquery(
         self,
-        default: bytes | None = ...,
+        default: str,
+        encoding: str = ...,
+        errors: str = ...,
+    ) -> str: ...
+    @overload
+    def getquery(
+        self,
+        default: None = ...,
         *,
         encoding: None,
         errors: str = ...,
     ) -> bytes | None: ...
+    @overload
+    def getquery(
+        self,
+        default: None,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes | None: ...
+    @overload
+    def getquery(
+        self,
+        default: bytes,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes: ...
     @overload
     def getquerydict(
         self,
@@ -164,6 +251,13 @@ class SplitResult(NamedTuple, Generic[AnyStr]):
         self,
         sep: str | bytes = ...,
         *,
+        encoding: None,
+        errors: str = ...,
+    ) -> dict[bytes, list[bytes | None]]: ...
+    @overload
+    def getquerydict(
+        self,
+        sep: str | bytes,
         encoding: None,
         errors: str = ...,
     ) -> dict[bytes, list[bytes | None]]: ...
@@ -183,20 +277,48 @@ class SplitResult(NamedTuple, Generic[AnyStr]):
         errors: str = ...,
     ) -> list[tuple[bytes, bytes | None]]: ...
     @overload
+    def getquerylist(
+        self,
+        sep: str | bytes,
+        encoding: None,
+        errors: str = ...,
+    ) -> list[tuple[bytes, bytes | None]]: ...
+    @overload
     def getfragment(
         self,
-        default: str | None = ...,
+        default: None = ...,
         encoding: str = ...,
         errors: str = ...,
     ) -> str | None: ...
     @overload
     def getfragment(
         self,
-        default: bytes | None = ...,
+        default: str,
+        encoding: str = ...,
+        errors: str = ...,
+    ) -> str: ...
+    @overload
+    def getfragment(
+        self,
+        default: None = ...,
         *,
         encoding: None,
         errors: str = ...,
     ) -> bytes | None: ...
+    @overload
+    def getfragment(
+        self,
+        default: None,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes | None: ...
+    @overload
+    def getfragment(
+        self,
+        default: bytes,
+        encoding: None,
+        errors: str = ...,
+    ) -> bytes: ...
     def isuri(self) -> bool: ...
     def isabsuri(self) -> bool: ...
     def isnetpath(self) -> bool: ...
@@ -222,7 +344,12 @@ def isrelpath(uristring: str | bytes) -> bool: ...
 def issamedoc(uristring: str | bytes) -> bool: ...
 
 _QueryType: TypeAlias = (
-    str | bytes | Mapping[str | bytes, object] | Iterable[tuple[str | bytes, object]]
+    str
+    | bytes
+    | Mapping[str, object]
+    | Mapping[bytes, object]
+    | Mapping[str | bytes, object]
+    | Iterable[tuple[str | bytes, object]]
 )
 
 def uricompose(
