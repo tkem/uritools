@@ -131,7 +131,7 @@ URI Composition
 
    The type of the returned URI reference is that of the `path`
    element.  All other elements must be of the same type, or
-   :const:`None`; mixing :class:`str` and :class:`bytes` elements
+   :const:`None`.  Mixing :class:`str` and :class:`bytes` elements
    raises :exc:`TypeError`.
 
 
@@ -216,7 +216,7 @@ URI Encoding
    a string of ASCII characters or a :class:`bytes` object, for
    example ``"/"`` to keep path separators.  `encoding` and `errors`
    are passed to :meth:`str.encode` when `uristring` is a Unicode
-   string; they are ignored for :class:`bytes` input.
+   string.  They are ignored for :class:`bytes` input.
 
 
 Structured Parse Results
@@ -236,7 +236,7 @@ convenience methods.
 
    :meth:`transform` expects `ref` to be of the same type as the
    components of the result, i.e. a string or a :class:`bytes`
-   object; :func:`urijoin` converts mixed `base` and `ref` types
+   object.  :func:`urijoin` converts mixed `base` and `ref` types
    itself.
 
 
