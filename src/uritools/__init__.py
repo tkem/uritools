@@ -271,8 +271,8 @@ class SplitResult(
             return self.__parse_ip_literal(host[1:-1])
         elif host.startswith(self._LBRACKET) or host.endswith(self._RBRACKET):
             raise ValueError("Invalid host %r: mismatched brackets" % host)
-        # RFC 3986 3.2.2: an IPv4address starts with a digit, so other
-        # registered names skip the (failing) parse
+        # RFC 3986 3.2.2: An IPv4address starts with a digit, so other
+        # registered names skip the (failing) parse.
         if host and host[0] in self._DIGITS:
             try:
                 if isinstance(host, bytes):
@@ -307,8 +307,8 @@ class SplitResult(
             # RFC 3986 2.3: "%2E" is equivalent to "."
             path = path.replace(self._DOT_UPPER, self._DOT)
             path = path.replace(self._DOT_LOWER, self._DOT)
-        # RFC 3986 3.3: a dot-segment is a complete segment "." or "..", so
-        # it follows a "/" or starts the path; other paths skip the removal
+        # RFC 3986 3.3: A dot-segment is a complete segment "." or "..", so
+        # it follows a "/" or starts the path.  Other paths skip the removal.
         if self._SLASHDOT in path or path.startswith(self._DOT):
             path = self.__remove_dot_segments(path)
         path = uridecode(path, encoding, errors)
@@ -426,8 +426,8 @@ class SplitResult(
         """
         scheme, authority, path, query, fragment = self._match(ref).groups()
 
-        # RFC 3986 5.2.2. Transform References; scheme names are
-        # case-insensitive (RFC 3986 3.1)
+        # RFC 3986 5.2.2. Transform References.  Scheme names are
+        # case-insensitive (RFC 3986 3.1).
         if scheme is not None and (
             strict or self.scheme is None or scheme.lower() != self.scheme.lower()
         ):
@@ -674,6 +674,7 @@ _SAFE_USERINFO = SUB_DELIMS + ":"
 _SAFE_HOST = SUB_DELIMS
 _SAFE_PATH = SUB_DELIMS + ":@/"
 _SAFE_QUERY = SUB_DELIMS + ":@/?"
+_SAFE_QUERY_NAME = (SUB_DELIMS + ":@/?").replace("=", "")
 _SAFE_FRAGMENT = SUB_DELIMS + ":@/?"
 
 
@@ -750,8 +751,8 @@ def _host(host):
     # using uppercase letters for percent-encodings.
     if host.startswith(b"[") and host.endswith(b"]"):
         return _ip_literal(host[1:-1].decode())
-    # check for IPv6 addresses as returned by SplitResult.gethost(); any
-    # IPv6 text form contains a ":", so other hosts skip the (failing) parse
+    # Check for IPv6 addresses as returned by SplitResult.gethost().  Any
+    # IPv6 text form contains a ":", so other hosts skip the (failing) parse.
     if b":" in host:
         try:
             address = ipaddress.IPv6Address(host.decode("utf-8"))
@@ -782,9 +783,7 @@ def _querylist(items, sep, encoding):
     terms = []
     append = terms.append
     safe = _SAFE_QUERY.replace(sep, "")
-    # "=" separates a name from its value, so it must not appear unencoded in
-    # a name, or getquerylist() would split the name at it
-    namesafe = safe.replace("=", "")
+    namesafe = _SAFE_QUERY_NAME.replace(sep, "")
     for key, value in items:
         name = uriencode(key, namesafe, encoding)
         if value is None:
