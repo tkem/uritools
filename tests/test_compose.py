@@ -301,6 +301,18 @@ class ComposeTest(unittest.TestCase):
         ]
         for sep, uri, query in cases:
             self.check(uri, query=query, querysep=sep)
+        # invalid separator length
+        for sep in ("", "&&", ";=", "&amp;"):
+            with self.assertRaises(ValueError, msg="querysep=%r" % sep):
+                uricompose(query=[("x", "foo")], querysep=sep)
+            with self.assertRaises(ValueError, msg="querysep=%r" % sep):
+                uricompose(query={"x": "foo"}, querysep=sep)
+        # invalid separator type
+        for sep in (None, 0, b"&", ["&"]):
+            with self.assertRaises(TypeError, msg="querysep=%r" % sep):
+                uricompose(query=[("x", "foo")], querysep=sep)  # type: ignore
+            with self.assertRaises(TypeError, msg="querysep=%r" % sep):
+                uricompose(query={"x": "foo"}, querysep=sep)  # type: ignore
 
     def test_encoding(self):
         cases = [

@@ -116,7 +116,9 @@ URI Composition
 
    `query` may also be passed a mapping object or a sequence of
    two-element tuples, which will be converted to a string of
-   `name=value` pairs separated by `querysep`.
+   `name=value` pairs separated by `querysep`.  `querysep` must be a
+   single character and defaults to ``"&"``.  A string of any other
+   length raises :class:`ValueError`.
 
    The returned URI reference is of type :class:`str`.
 

@@ -775,6 +775,10 @@ def _port(port):
 
 
 def _querylist(items, sep, encoding):
+    if not isinstance(sep, str):
+        raise TypeError("Invalid separator type")
+    elif len(sep) != 1:
+        raise ValueError("Invalid separator length")
     terms = []
     append = terms.append
     safe = _SAFE_QUERY.replace(sep, "")
