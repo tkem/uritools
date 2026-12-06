@@ -3,11 +3,13 @@
 RFC 3986 URI parsing, classification and composition, replacing the most-used parts of
 `urllib.parse`. Pure Python ≥ 3.11, no runtime dependencies, `src/` layout, one module
 (`src/uritools/__init__.py`), inline type stubs (`__init__.pyi`, `py.typed`). Single
-maintainer; Dependabot targets `develop`; reviews follow `.github/copilot-instructions.md`.
+maintainer; `master` is the release branch, `develop` prepares the next release, rebased
+onto `master`, and takes PRs and Dependabot. Reviews: `.github/copilot-instructions.md`.
 
 ## Commands
 
-Run everything through `tox`, never bare `pytest`, `ruff` or `pyright`:
+Run everything through `tox`, never bare `pytest`, `ruff` or `pyright` (tests import the
+installed copy, which only `tox` rebuilds from `src/`):
 
 ```bash
 tox -p auto                                  # all environments, as CI does
@@ -16,35 +18,35 @@ tox -e pyright,ruff,ruff-format,docs         # stubs, lint, format, Sphinx -W (n
 ```
 
 `tox -e py` also doctests `README.rst` and `docs/index.rst` (`--doctest-glob=*.rst`). CI
-(GitHub Actions on `tkem/uritools`, every push and PR) runs CPython 3.11–3.15,
-free-threaded 3.13t–3.15t and PyPy 3.11, then uploads to Codecov; without `gh`, check
-runs via `https://api.github.com/repos/tkem/uritools/actions/runs?branch=<branch>`. Green
-means: all tests pass, 100% line and branch coverage, `ruff` clean, `pyright` 0 errors
-and 0 warnings (`reportUnnecessaryTypeIgnoreComment` is an error).
+(GitHub Actions, every push and PR, with Codecov) runs CPython 3.11–3.15, free-threaded
+3.13t–3.15t and PyPy 3.11 (locally `tox -e pypy311`, with that release from
+`downloads.python.org/pypy` on `PATH` for that run only, as it shadows `python3.11`);
+without `gh`, list runs via `api.github.com/repos/tkem/uritools/actions/runs` and read job
+logs, which need a login there, with the GitHub MCP `get_job_logs`. Green means: all tests
+pass, 100% line and branch coverage, `ruff` clean, `pyright` 0 errors and 0 warnings (`tox`
+does not fail on warnings, so check; `reportUnnecessaryTypeIgnoreComment` is an error).
 
 ## Code Style
 
-- Every public function takes `str` or `bytes`. Dispatch on the input
-  (`if isinstance(uristring, bytes): result = SplitResultBytes` / `else:
-  result = SplitResultString`) and apply a change to **both** paths.
-- No annotations or `typing` imports in `.py` files; types live in `__init__.pyi`, `str`
-  overloads before `bytes` ones, `encoding: None` overloads keyword-only where a
-  `default` parameter precedes them. `SplitResult` declares the per-subclass constants
-  (`_RE: re.Pattern`, `_EMPTY: str | bytes`, ...) so `pyright` can check the base class.
+- Every public function takes `str` or `bytes` and raises `TypeError` for anything else,
+  never a leaked `AttributeError`. Dispatch on the input (`isinstance(uristring, bytes)`
+  picks `SplitResultBytes`, else `SplitResultString`); apply a change to **both** paths.
+- No annotations or `typing` imports in `.py` files, except the `SplitResult` constants
+  for `pyright`. Stubs: `str` overloads before `bytes` ones, a non-`None` `default` apart
+  (it narrows), `encoding: None` keyword-only and, after a required one, positional.
 - Narrow with `assert isinstance(...)` / `assert ... is not None` rather than
   `# type: ignore`; `src/` has none and no file pragma. Tests that pass deliberately
   invalid types add `# type: ignore` only where `pyright` flags the line.
-- Docstrings name types in prose (":class:`int`, or `default` if ..."), not in
-  signatures. Error messages are capitalized sentences without a period
-  (`"Invalid port subcomponent"`, `"Invalid host type: %r" % type(host)`).
+- Docstrings name types in prose (":class:`int`, or `default` if ..."), not in signatures.
+  Multi-line code comments are full sentences. Error messages are capitalized sentences
+  without a period (`"Invalid port subcomponent"`, `"Invalid host type: %r" % type(host)`).
 - Keep `urisplit()` and `uriencode()` free of avoidable Python-level calls: per-`safe`
-  lookup tables come from `_get_encoded()` (`functools.lru_cache`, default `maxsize`),
-  and the `host`/`port` properties and `_splitauthority()` each spell out the
-  "`:` present and digits-only tail is the port" rule rather than share a helper.
-- Docs (`docs/index.rst`, doctested): prose wrapped at column 70, two spaces after a
-  sentence, directive bodies indented 3 spaces, single backticks for parameters,
-  `:class:`/`:func:`/`:meth:`/`:const:` roles for objects. Keep `README.rst` examples
-  in sync with it.
+  lookup tables come from `_get_encoded()` (`functools.lru_cache`, default `maxsize`).
+  The "`:` present and digits-only tail is the port" rule lives in two places that
+  change together: `SplitResult.__hostport()` (`host`/`port`) and `_splitauthority()`.
+- Docs (`docs/index.rst`, doctested): wrap prose at column 70, two spaces after a sentence,
+  no semicolons, directive bodies indented 3 spaces, single backticks for parameters,
+  `:class:`/`:func:`/`:meth:`/`:const:` roles for objects; `README.rst` examples match.
 
 ## Architecture Constraints
 
@@ -52,11 +54,11 @@ and 0 warnings (`reportUnnecessaryTypeIgnoreComment` is an error).
   `get*()` methods return `str` (or `ipaddress` objects) unless `encoding=None`.
 - `uricompose()` returns `str`; a `str` host is always encoded as UTF-8; a string
   `authority` is split by `_splitauthority()` (last `@`, then a trailing `:` + ASCII
-  digits), no regex. Every component raises `TypeError` on a wrong type;
-  `uriencode()` accepts `str` and `bytes` only.
-- Percent-encoding uses uppercase hex; safe characters per component (`_SAFE_PATH`, ...).
+  digits), no regex. A query mapping or sequence encodes `querysep` (one character, or
+  `ValueError`) and `#` in names and values, and `=` in names only, for `getquerylist()`.
+- Percent-encoding uses uppercase hex; safe sets per component (`_SAFE_QUERY_NAME`, ...).
 - IP literals go through `ipaddress`; output is bracketed and compressed; IPvFuture
-  (`v`/`V` flag, case-insensitive) is rejected with `ValueError`.
+  (`v`/`V` flag) and IPv6 zone identifiers (`scope_id`) are rejected with `ValueError`.
 - Schemes are case-insensitive: `getscheme()` lowercases, non-strict `urijoin()`
   compares lowered; `uricompose()` produces lowercase.
 - The `host` property mirrors `port`: a digits-only authority (`//12345`) is a host.
@@ -65,35 +67,32 @@ and 0 warnings (`reportUnnecessaryTypeIgnoreComment` is an error).
 
 ## Testing
 
-- `unittest.TestCase` with a `check()` helper; one `str` and one `bytes` case per
-  input; RFC 3986 examples in `test_rfc3986*()`, edge cases in `test_abnormal()`.
-- New behavior needs tests under `tests/` and, if user-visible, docs in
-  `docs/index.rst`. Wrong-type inputs assert `TypeError`, wrong values `ValueError`.
-- Verify a refactor of a parser against the old implementation with a differential
-  test over a small alphabet before trusting the unit tests.
-- Scratch scripts (probes, benchmarks, differential tests) go into `.cache/tmp/` in the
-  workspace (ignored by git), never `/tmp` or a top-level `tmp/`; remove it when done.
+- `unittest.TestCase` with a `check()` helper; each `str` input has an all-`bytes` twin
+  (keys, values); RFC 3986 examples in `test_rfc3986*()`, edge cases in `test_abnormal()`.
+- New behavior needs tests and, if user-visible, docs (`docs/index.rst`). Assert wrong
+  types (`TypeError`) and values (`ValueError`) by message; cover defaults by omission.
+- Verify a parser refactor against the old implementation with a differential test first.
+- Performance: `timeit`, best of 7, on one pinned core (`taskset`), never in a VM, against
+  a worktree of the previous release; never trade documented semantics for speed. Scratch
+  files: `.cache/tmp/` in the workspace, never `/tmp` or a top-level `tmp/`; delete after.
 
 ## Boundaries
 
-- Never edit `CHANGELOG.rst` or bump `__version__`; both change only in a
-  `Prepare vX.Y.Z.` / `Release vX.Y.Z.` commit, which also dates the changelog section.
+- Never edit `CHANGELOG.rst` or bump `__version__` unless the maintainer asks; both change
+  only in a `Prepare vX.Y.Z.` / `Release vX.Y.Z.` commit, which dates the changelog section.
 - Never add submodules, runtime dependencies, or names to `__all__`; never rename
   `SplitResultBytes` / `SplitResultString` (semi-private by decision).
 - Feature requests are not accepted; bug reports require the latest release.
 - Do not re-raise the *Maintainer Decisions* in `.github/copilot-instructions.md`.
-- `AGENTS.md` and the two `.github/copilot-*.md` files never change in a code PR, only in
-  a commit of their own, which follows the `Prepare`/`Release` commit.
-- `setuptools-scm` puts every tracked file into the sdist: a new file that is not part
-  of the distribution (like `AGENTS.md`) needs an `exclude` line in `MANIFEST.in`.
+- `setuptools-scm` ships every tracked file: exclude non-distribution ones in `MANIFEST.in`.
 
 ## Git
 
-- Branch from `develop`, PR to `develop`; `master` receives releases only. Commit
-  subjects are one imperative sentence ending with a period (`Fix RTD version handling.`).
+- Commit subjects are one imperative sentence ending with a period (`Fix RTD version
+  handling.`). PRs reference an open issue (except trivial fixes), initially in separate
+  commits to reproduce it (may be squash-merged): `Fix`/`Tests for`/`Docs for #123: ...`.
 - A new Python version goes into the CI matrix and the `pyproject.toml` classifiers;
   dropping one bumps `requires-python` and is a major release.
-- `develop` is rebased and amended freely until release (the `Prepare vX.Y.Z.` commit
-  absorbs follow-ups), so refer to commits by subject; before citing a hash, check
-  `git merge-base --is-ancestor <hash> develop`, and never cite reflog-only hashes.
-- Run `tox -p auto` before pushing. Keep this file under 100 lines.
+- `develop` is amended until release: cite commits by subject, never a hash off the branch.
+- Run `tox -p auto` before pushing. Never change this file or the `.github/copilot-*`
+  files in a code PR; they get a PR of their own. Keep this file under 100 lines.
