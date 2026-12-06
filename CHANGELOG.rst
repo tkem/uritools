@@ -1,3 +1,17 @@
+v7.0.2 (2026-12-06)
+===================
+
+- Raise ``TypeError`` instead of leaking ``AttributeError`` on a wrong
+  type in ``uridecode()``, ``uridefrag()``, ``urijoin()`` and
+  ``SplitResult.getquerylist()``.
+
+- Encode ``=`` in query parameter names in ``uricompose()``.
+
+- Various type stub, documentation, code and test improvements.
+
+- Update build environment.
+
+
 v7.0.1 (2026-11-19)
 ===================
 
