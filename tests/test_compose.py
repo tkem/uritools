@@ -341,6 +341,12 @@ class ComposeTest(unittest.TestCase):
             ("?name", [(b"name", None)]),
             ("?name", {"name": None}),
             ("?name", {b"name": None}),
+            ("?=", [("", "")]),
+            ("?=", [(b"", b"")]),
+            ("?=", [("", None)]),
+            ("?=", [(b"", None)]),
+            ("?=", {"": None}),
+            ("?=", {b"": None}),
             ("?name=foo", "name=foo"),
             ("?name=foo", b"name=foo"),
             ("?name=foo", [("name", "foo")]),
@@ -411,26 +417,23 @@ class ComposeTest(unittest.TestCase):
         ]
         for sep, uri, query in cases:
             self.check(uri, query=query, querysep=sep)
-        # invalid separator length
-        for sep in ("", "&&", ";=", "&amp;"):
-            with self.assertRaisesRegex(
-                ValueError, "Invalid separator length", msg="querysep=%r" % sep
-            ):
-                uricompose(query=[("x", "foo")], querysep=sep)
-            with self.assertRaisesRegex(
-                ValueError, "Invalid separator length", msg="querysep=%r" % sep
-            ):
-                uricompose(query={"x": "foo"}, querysep=sep)
-        # invalid separator type
-        for sep in (None, 0, b"&", ["&"]):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid separator type", msg="querysep=%r" % sep
-            ):
-                uricompose(query=[("x", "foo")], querysep=sep)  # type: ignore
-            with self.assertRaisesRegex(
-                TypeError, "Invalid separator type", msg="querysep=%r" % sep
-            ):
-                uricompose(query={"x": "foo"}, querysep=sep)  # type: ignore
+        for sep in "!$&'()*+,;:@/?":
+            esc = "%%%02X" % ord(sep)
+            uri = "?a" + esc + "=b" + esc + sep + "c=d"
+            items = [("a" + sep, "b" + sep), ("c", "d")]
+            bitems = [(name.encode(), value.encode()) for name, value in items]
+            for query in (items, dict(items), bitems, dict(bitems)):
+                self.check(uri, query=query, querysep=sep)
+        errors = [
+            (ValueError, "Invalid separator character", '=#%[]aZ0-._~ "<>\\^`{|}\xe9'),
+            (ValueError, "Invalid separator length", ("", "&&", ";=", "&amp;")),
+            (TypeError, "Invalid separator type", (None, 0, b"&", ["&"])),
+        ]
+        for exception, message, seps in errors:
+            for sep in seps:
+                for query in ([("x", "foo")], {"x": "foo"}):
+                    with self.assertRaisesRegex(exception, message, msg=repr(sep)):
+                        uricompose(query=query, querysep=sep)
 
     def test_encoding(self):
         cases = [

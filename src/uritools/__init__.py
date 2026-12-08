@@ -776,10 +776,6 @@ def _port(port):
 
 
 def _querylist(items, sep, encoding):
-    if not isinstance(sep, str):
-        raise TypeError("Invalid separator type")
-    elif len(sep) != 1:
-        raise ValueError("Invalid separator length")
     terms = []
     append = terms.append
     safe = _SAFE_QUERY.replace(sep, "")
@@ -787,7 +783,7 @@ def _querylist(items, sep, encoding):
     for key, value in items:
         name = uriencode(key, namesafe, encoding)
         if value is None:
-            append(name)
+            append(name or b"=")
         elif isinstance(value, (bytes, str)):
             append(name + b"=" + uriencode(value, safe, encoding))
         else:
@@ -883,6 +879,12 @@ def uricompose(
     # pairs and one frequently used value is a reference to another
     # URI, it is sometimes better for usability to avoid percent-
     # encoding those characters.
+    if not isinstance(querysep, str):
+        raise TypeError("Invalid separator type")
+    elif len(querysep) != 1:
+        raise ValueError("Invalid separator length")
+    elif querysep not in _SAFE_QUERY_NAME:  # '=' not allowed as separator
+        raise ValueError("Invalid separator character")
     if isinstance(query, (bytes, str)):
         query = uriencode(query, _SAFE_QUERY, encoding)
     elif isinstance(query, collections.abc.Mapping):
