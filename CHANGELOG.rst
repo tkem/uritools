@@ -1,3 +1,14 @@
+v7.0.3 (2026-12-08)
+===================
+
+- Restrict ``querysep`` in ``uricompose()`` to the reserved characters
+  allowed in a query, except ``=``.
+
+- Handle empty query names without values in ``uricompose()``.
+
+- Various test improvements.
+
+
 v7.0.2 (2026-12-06)
 ===================
 
