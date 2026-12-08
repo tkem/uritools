@@ -35,8 +35,8 @@ does not fail on warnings, so check; `reportUnnecessaryTypeIgnoreComment` is an 
   for `pyright`. Stubs: `str` overloads before `bytes` ones, a non-`None` `default` apart
   (it narrows), `encoding: None` keyword-only and, after a required one, positional.
 - Narrow with `assert isinstance(...)` / `assert ... is not None` rather than
-  `# type: ignore`; `src/` has none and no file pragma. Tests that pass deliberately
-  invalid types add `# type: ignore` only where `pyright` flags the line.
+  `# type: ignore`; `src/` has none and no file pragma. Tests pass deliberately invalid
+  types through `check_error()`, or add `# type: ignore` only where `pyright` flags it.
 - Docstrings name types in prose (":class:`int`, or `default` if ..."), not in signatures.
   Multi-line code comments are full sentences. Error messages are capitalized sentences
   without a period (`"Invalid port subcomponent"`, `"Invalid host type: %r" % type(host)`).
@@ -54,8 +54,9 @@ does not fail on warnings, so check; `reportUnnecessaryTypeIgnoreComment` is an 
   `get*()` methods return `str` (or `ipaddress` objects) unless `encoding=None`.
 - `uricompose()` returns `str`; a `str` host is always encoded as UTF-8; a string
   `authority` is split by `_splitauthority()` (last `@`, then a trailing `:` + ASCII
-  digits), no regex. A query mapping or sequence encodes `querysep` (one character, or
-  `ValueError`) and `#` in names and values, and `=` in names only, for `getquerylist()`.
+  digits), no regex. A query mapping or sequence encodes `querysep` (one of
+  `!$&'()*+,;:@/?`, or `ValueError`) and `#` in names and values, `=` in names only, and
+  writes `("", None)` as `=`, for `getquerylist()`.
 - Percent-encoding uses uppercase hex; safe sets per component (`_SAFE_QUERY_NAME`, ...).
 - IP literals go through `ipaddress`; output is bracketed and compressed; IPvFuture
   (`v`/`V` flag) and IPv6 zone identifiers (`scope_id`) are rejected with `ValueError`.

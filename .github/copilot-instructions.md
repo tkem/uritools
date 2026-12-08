@@ -50,15 +50,14 @@ review process.
   other guards. A new test must fail without its fix, under a timeout. After a test
   refactor, compare assertion counts with the base tree, then break a stub on purpose in
   both and compare pyright's error counts. Run mutation tests only when asked: one
-  directory per mutant, first on `PYTHONPATH`, with `.tox/py/bin/python -m pytest`;
-  report the input that would kill a survivor and leave out equivalent mutants.
-- Stubs: `tox -e pyright` only proves that the calls in `tests/` are accepted, so probe
-  with `reveal_type()` and with calls that must pass or fail, variables as well as
+  directory per mutant, first on `PYTHONPATH`, `.tox/py/bin/python -m pytest`, then
+  `pyright` on that edit in `src/`; give a survivor's killing input, skip equivalents.
+- Stubs: `tox -e pyright` only proves that the direct calls in `tests/` are accepted, so
+  probe with `reveal_type()` and with calls that must pass or fail, variables as well as
   literals, and compare each with the runtime. pyright skips files under `.cache/` and
   reports "0 errors", so use a file in the repository root (`tox -e pyright -- <file>`)
-  with one deliberate error as a control. Strip the `# type: ignore` comments for one run
-  to see what each one hides. `pyright --verifytypes uritools` needs `.tox/py/bin` first
-  on `PATH`. Install no other tools: `mypy` is not run.
+  with one deliberate error as a control. `pyright --verifytypes uritools` needs
+  `.tox/py/bin` first on `PATH`. Install no other tools: `mypy` is not run.
 - Performance: ns per call against `urllib.parse`, the whole table from one run, with
   interpreter, machine, noise and every input named, as the benchmark script is scratch.
   Keep the table, with its date, while interpreter, machine and `src/` are unchanged
@@ -72,9 +71,9 @@ review process.
   docstrings against the code; a stale example is a finding.
 - Mark whatever could not be verified where it stands ("unmeasured", "not run on PyPy",
   "CI not run for this commit") and say why. Never state an unchecked claim as fact.
-- This file and the review differ per branch; after a rebase onto a release, make sure
-  both are still this branch's versions, and check `git stash list` and the last commit
-  for findings another session dropped without a fix. Keep this file within 100 lines.
+- This file and the review differ per branch: check after a rebase that both are still
+  this branch's. A row goes once its fix is committed, or asked for with the review and
+  named in its header (part of a fix may be kept). Keep this file within 100 lines.
 
 ## Maintainer Decisions (do not re-raise)
 
@@ -86,15 +85,16 @@ review process.
 - The port rule uses `lstrip(b"0123456789")`, as `.isdigit()` accepts Unicode digits. The
   `host` and `port` properties pay one Python-level call to share it; `_splitauthority()`
   stays a hand-synced copy, since it splits a plain string.
-- `uricompose()` leaves `=` readable in query values and rejects a longer `querysep`
-  rather than escaping it; RFC 6874 zone identifiers are not implemented.
+- `uricompose()` leaves `=` readable in query values, rejects a `querysep` other than
+  `!$&'()*+,;:@/?` for any `query` (a string, too) rather than escaping it and writes
+  `("", None)` as `=`, as RFC 3986 defines no names; RFC 6874 zones are not implemented.
 - `_get_encoded()` keeps the default `lru_cache` size: callers cycling through more than
   128 `safe` values rebuild tables but stay bounded.
 - The checks before `ipaddress` in `gethost()` and `_host()` (leading digit, `:` in the
   host) and before dot-segment removal in `getpath()` are fast paths, not redundant.
 - An RFC 3986 fix may change results in any release without a "(potentially breaking
-  change)" tag (`getpath()` in 7.0.1), as `docs/index.rst` announces.
-- The `# type: ignore` comments in `tests/` stay unscoped.
+  change)" tag (`getpath()` in 7.0.1, `querysep` in 7.0.3), as `docs/index.rst` says.
+- `check_error()` hides error tests from `pyright`; one `# type: ignore` stays, unscoped.
 - `docs/index.rst` documents `DefragResult` and `SplitResult` twice (attribute tables
   under the functions, `autoclass` with `:members:` under "Structured Parse Results").
 - A decision that a tagged release contradicts is stale: correct it and say so.
