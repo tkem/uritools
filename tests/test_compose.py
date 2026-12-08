@@ -1,5 +1,5 @@
-import ipaddress
 import unittest
+from ipaddress import IPv4Address, IPv6Address, IPv6Network
 
 from uritools import uricompose
 
@@ -10,6 +10,10 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(
             uri, result, msg="%r != %r (kwargs=%r)" % (uri, result, kwargs)
         )
+
+    def check_error(self, exception, message, **kwargs):
+        with self.assertRaisesRegex(exception, message, msg="kwargs=%r" % kwargs):
+            uricompose(**kwargs)
 
     def test_rfc3986(self):
         """uricompose test cases from [RFC3986] 3. Syntax Components"""
@@ -46,6 +50,8 @@ class ComposeTest(unittest.TestCase):
             ("foo+bar:", b"foo+bar"),
             ("foo+bar:", "FOO+BAR"),
             ("foo+bar:", b"FOO+BAR"),
+            ("a1+b.c-d:", "a1+b.c-d"),
+            ("a1+b.c-d:", b"a1+b.c-d"),
         ]
         for uri, scheme in cases:
             self.check(uri, scheme=scheme)
@@ -60,16 +66,10 @@ class ComposeTest(unittest.TestCase):
             "\xf6lk\xfcrbis",
             b"\xf6lk\xfcrbis",
         ):
-            with self.assertRaisesRegex(
-                ValueError, "Invalid scheme component", msg="scheme=%r" % scheme
-            ):
-                uricompose(scheme=scheme)
+            self.check_error(ValueError, "Invalid scheme component", scheme=scheme)
         # invalid scheme type
         for scheme in (True, 42, 3.14):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid scheme type", msg="scheme=%r" % scheme
-            ):
-                uricompose(scheme=scheme)  # type: ignore
+            self.check_error(TypeError, "Invalid scheme type", scheme=scheme)
 
     def test_authority(self):
         cases = [
@@ -94,6 +94,8 @@ class ComposeTest(unittest.TestCase):
             ("//user@[::1]:42", b"user@[::1]:42"),
             ("//user:c2VjcmV0@example.com", "user:c2VjcmV0@example.com"),
             ("//user:c2VjcmV0@example.com", b"user:c2VjcmV0@example.com"),
+            ("//a!$&'()*+,;=b@c!$&'()*+,;=d", "a!$&'()*+,;=b@c!$&'()*+,;=d"),
+            ("//a!$&'()*+,;=b@c!$&'()*+,;=d", b"a!$&'()*+,;=b@c!$&'()*+,;=d"),
             ("//foo%0Abar", "foo\nbar"),
             ("//foo%0Abar", b"foo\nbar"),
             ("//a%0Ab@example.com", "a\nb@example.com"),
@@ -104,15 +106,10 @@ class ComposeTest(unittest.TestCase):
         for uri, authority in cases:
             self.check(uri, authority=authority)
         # invalid authority type
-        for authority in (True, 42, 3.14, ipaddress.IPv6Address("::1")):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid authority type", msg="authority=%r" % authority
-            ):
-                uricompose(authority=authority)  # type: ignore
+        for authority in (True, 42, 3.14, IPv6Address("::1")):
+            self.check_error(TypeError, "Invalid authority type", authority=authority)
 
     def test_authority_kwargs(self):
-        from ipaddress import IPv4Address, IPv6Address
-
         cases = [
             ("", [None, None, None]),
             ("//", [None, "", None]),
@@ -150,6 +147,8 @@ class ComposeTest(unittest.TestCase):
             ("//user@[::1]:42", [b"user", b"[::1]", 42]),
             ("//user@[::1]:42", ["user", IPv6Address("::1"), 42]),
             ("//user@[::1]:42", [b"user", IPv6Address("::1"), 42]),
+            ("//%5B%3A%3A1", [None, "[::1", None]),
+            ("//%5B%3A%3A1", [None, b"[::1", None]),
         ]
         for uri, authority in cases:
             self.check(uri, authority=authority)
@@ -164,30 +163,21 @@ class ComposeTest(unittest.TestCase):
             [b"foo", b"bar"],
             range(4),
         ):
-            with self.assertRaisesRegex(
-                ValueError, "Invalid authority length", msg="authority=%r" % authority
-            ):
-                uricompose(authority=authority)
+            self.check_error(
+                ValueError, "Invalid authority length", authority=authority
+            )
         # invalid host type
-        for host in (True, 42, 3.14, ipaddress.IPv6Network("2001:db00::0/24")):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid host type", msg="host=%r" % host
-            ):
-                uricompose(authority=[None, host, None])  # type: ignore
-            with self.assertRaisesRegex(
-                TypeError, "Invalid host type", msg="host=%r" % host
-            ):
-                uricompose(host=host)  # type: ignore
-        # invalid host ip-literal
-        for host in ("[foo]", b"[foo]", "[v1.x]", b"[v1.x]", "[V1.x]", b"[V1.x]"):
-            with self.assertRaises(ValueError, msg="host=%r" % host):
-                uricompose(authority=[None, host, None])
-            with self.assertRaises(ValueError, msg="host=%r" % host):
-                uricompose(host=host)
+        for host in (True, 42, 3.14, IPv6Network("2001:db00::0/24")):
+            for kwargs in ({"authority": [None, host, None]}, {"host": host}):
+                self.check_error(TypeError, "Invalid host type", **kwargs)
+        # invalid host ip-literal, with a message from ipaddress
+        for host in ("[foo]", b"[foo]"):
+            for kwargs in ({"authority": [None, host, None]}, {"host": host}):
+                self.check_error(ValueError, "", **kwargs)
         # RFC 3986 3.2.2: the IPvFuture version flag is case-insensitive
         for host in ("[v1.x]", "[V1.x]", b"[v1.x]", b"[V1.x]"):
-            with self.assertRaisesRegex(ValueError, "mechanism not supported"):
-                uricompose(host=host)
+            for kwargs in ({"authority": [None, host, None]}, {"host": host}):
+                self.check_error(ValueError, "mechanism not supported", **kwargs)
         # RFC 3986 3.2.2: an IPv6address has no zone identifier
         for host in (
             "fe80::1%eth0",
@@ -196,77 +186,41 @@ class ComposeTest(unittest.TestCase):
             b"[fe80::1%eth0]",
             "[fe80::1%25eth0]",
             b"[fe80::1%25eth0]",
-            ipaddress.IPv6Address("fe80::1%eth0"),
+            IPv6Address("fe80::1%eth0"),
         ):
-            with self.assertRaisesRegex(ValueError, "Zone identifier not supported"):
-                uricompose(host=host)
+            self.check_error(ValueError, "Zone identifier not supported", host=host)
         # invalid port value
         for port in (-1, "foo", b"foo", 3.14):
-            with self.assertRaisesRegex(
-                ValueError, "Invalid port subcomponent", msg="port=%r" % port
-            ):
-                uricompose(authority=[None, "", port])  # type: ignore
-            with self.assertRaisesRegex(
-                ValueError, "Invalid port subcomponent", msg="port=%r" % port
-            ):
-                uricompose(port=port)  # type: ignore
+            for kwargs in ({"authority": [None, "", port]}, {"port": port}):
+                self.check_error(ValueError, "Invalid port subcomponent", **kwargs)
         # invalid port type
         for port in ([1], (80,), {"port": 80}):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid port type", msg="port=%r" % port
-            ):
-                uricompose(authority=[None, "", port])  # type: ignore
-            with self.assertRaisesRegex(
-                TypeError, "Invalid port type", msg="port=%r" % port
-            ):
-                uricompose(port=port)  # type: ignore
+            for kwargs in ({"authority": [None, "", port]}, {"port": port}):
+                self.check_error(TypeError, "Invalid port type", **kwargs)
         # invalid userinfo type
         for userinfo in (True, 42, 3.14):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid URI string type", msg="userinfo=%r" % userinfo
-            ):
-                uricompose(authority=[userinfo, "", None])  # type: ignore
-            with self.assertRaisesRegex(
-                TypeError, "Invalid URI string type", msg="userinfo=%r" % userinfo
-            ):
-                uricompose(userinfo=userinfo)  # type: ignore
+            for kwargs in ({"authority": [userinfo, "", None]}, {"userinfo": userinfo}):
+                self.check_error(TypeError, "Invalid URI string type", **kwargs)
 
     def test_authority_override(self):
+        uri = "//user@example.com:42"
         cases = [
-            ("//user@example.com:42", None, "user", "example.com", 42),
-            ("//user@example.com:42", None, b"user", b"example.com", 42),
-            ("//user@example.com:42", "", "user", "example.com", 42),
-            ("//user@example.com:42", b"", b"user", b"example.com", 42),
-            ("//user@example.com:42", "example.com", "user", None, 42),
-            ("//user@example.com:42", "user@:42", None, "example.com", None),
-            ("//user@example.com:42", b"", b"user", b"example.com", b"42"),
-            ("//user@example.com:42", b"example.com", b"user", None, 42),
-            ("//user@example.com:42", b"user@:42", None, b"example.com", None),
-            ("//user@example.com:42", b"user@:42", None, "example.com", None),
-            ("//user@example.com:42", "user@:42", None, b"example.com", None),
-            (
-                "//user@example.com:42",
-                b"nobody@localhost:80",
-                "user",
-                b"example.com",
-                "42",
-            ),
-            (
-                "//user@example.com:42",
-                "nobody@localhost:80",
-                b"user",
-                "example.com",
-                b"42",
-            ),
-            (
-                "//user@example.com:42",
-                b"nobody@localhost:80",
-                b"user",
-                b"example.com",
-                b"42",
-            ),
+            (None, "user", "example.com", 42),
+            (None, b"user", b"example.com", 42),
+            ("", "user", "example.com", 42),
+            (b"", b"user", b"example.com", 42),
+            ("example.com", "user", None, 42),
+            ("user@:42", None, "example.com", None),
+            (b"", b"user", b"example.com", b"42"),
+            (b"example.com", b"user", None, 42),
+            (b"user@:42", None, b"example.com", None),
+            (b"user@:42", None, "example.com", None),
+            ("user@:42", None, b"example.com", None),
+            (b"nobody@localhost:80", "user", b"example.com", "42"),
+            ("nobody@localhost:80", b"user", "example.com", b"42"),
+            (b"nobody@localhost:80", b"user", b"example.com", b"42"),
         ]
-        for uri, authority, userinfo, host, port in cases:
+        for authority, userinfo, host, port in cases:
             self.check(
                 uri, authority=authority, userinfo=userinfo, host=host, port=port
             )
@@ -301,35 +255,33 @@ class ComposeTest(unittest.TestCase):
             ("./this:that", b"this:that"),
             ("./this:that/", "this:that/"),
             ("./this:that/", b"this:that/"),
+            ("foo/this:that", "foo/this:that"),
+            ("foo/this:that", b"foo/this:that"),
+            ("foo@bar", "foo@bar"),
+            ("foo@bar", b"foo@bar"),
+            ("!$&'()*+,;=", "!$&'()*+,;="),
+            ("!$&'()*+,;=", b"!$&'()*+,;="),
         ]
         for uri, path in cases:
             self.check(uri, path=path)
         # invalid path with authority
         for path in ("foo", b"foo"):
-            with self.assertRaisesRegex(
+            self.check_error(
                 ValueError,
                 "Invalid path with authority component",
-                msg="path=%r" % path,
-            ):
-                uricompose(authority="auth", path=path)
+                authority="auth",
+                path=path,
+            )
         # invalid path without authority
         for path in ("//", b"//", "//foo", b"//foo"):
-            with self.assertRaisesRegex(
-                ValueError,
-                "Invalid path without authority component",
-                msg="path=%r" % path,
-            ):
-                uricompose(path=path)
+            self.check_error(
+                ValueError, "Invalid path without authority component", path=path
+            )
         # invalid path type
         for path in (None, True, 42, 3.14, ["foo"]):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid URI string type", msg="path=%r" % path
-            ):
-                uricompose(path=path)  # type: ignore
+            self.check_error(TypeError, "Invalid URI string type", path=path)
 
     def test_query(self):
-        from collections import OrderedDict as od
-
         cases = [
             ("?", ""),
             ("?", b""),
@@ -366,8 +318,8 @@ class ComposeTest(unittest.TestCase):
             ("?name=42", {b"name": [42]}),
             ("?name=foo&type=bar", [("name", "foo"), ("type", "bar")]),
             ("?name=foo&type=bar", [(b"name", b"foo"), (b"type", b"bar")]),
-            ("?name=foo&type=bar", od([("name", "foo"), ("type", "bar")])),
-            ("?name=foo&type=bar", od([(b"name", b"foo"), (b"type", b"bar")])),
+            ("?name=foo&type=bar", {"name": "foo", "type": "bar"}),
+            ("?name=foo&type=bar", {b"name": b"foo", b"type": b"bar"}),
             ("?name=foo&name=bar", [("name", "foo"), ("name", "bar")]),
             ("?name=foo&name=bar", [(b"name", b"foo"), (b"name", b"bar")]),
             ("?name=foo&name=bar", {"name": ["foo", "bar"]}),
@@ -382,6 +334,10 @@ class ComposeTest(unittest.TestCase):
             ("?name=a@b@c", {b"name": b"a@b@c"}),
             ("?name=a;b;c", {"name": "a;b;c"}),
             ("?name=a;b;c", {b"name": b"a;b;c"}),
+            ("?!$&'()*+,;=", "!$&'()*+,;="),
+            ("?!$&'()*+,;=", b"!$&'()*+,;="),
+            ("?!$'()*+,;:@/?=!$'()*+,;:@/?", [("!$'()*+,;:@/?", "!$'()*+,;:@/?")]),
+            ("?!$'()*+,;:@/?=!$'()*+,;:@/?", [(b"!$'()*+,;:@/?", b"!$'()*+,;:@/?")]),
             ("?name=a%23b%23c", {"name": "a#b#c"}),
             ("?name=a%23b%23c", {b"name": b"a#b#c"}),
             ("?name=a%26b%26c", {"name": "a&b&c"}),
@@ -398,11 +354,9 @@ class ComposeTest(unittest.TestCase):
         for uri, query in cases:
             self.check(uri, query=query)
         # invalid query type
-        with self.assertRaisesRegex(TypeError, "Invalid query type"):
-            uricompose(query=0)  # type: ignore
-        # invalid query item
-        with self.assertRaises(TypeError):
-            uricompose(query=[1])  # type: ignore
+        self.check_error(TypeError, "Invalid query type", query=0)
+        # invalid query item, with a message from the interpreter
+        self.check_error(TypeError, "", query=[1])
 
     def test_query_sep(self):
         cases = [
@@ -414,6 +368,8 @@ class ComposeTest(unittest.TestCase):
             ("&", "?x=foo;y=bar", [(b"x", b"foo;y=bar")]),
             (";", "?x=foo&y=bar", [("x", "foo&y=bar")]),
             (";", "?x=foo&y=bar", [(b"x", b"foo&y=bar")]),
+            (";", "?x=foo&y=bar", "x=foo&y=bar"),
+            (";", "?x=foo&y=bar", b"x=foo&y=bar"),
         ]
         for sep, uri, query in cases:
             self.check(uri, query=query, querysep=sep)
@@ -431,9 +387,9 @@ class ComposeTest(unittest.TestCase):
         ]
         for exception, message, seps in errors:
             for sep in seps:
-                for query in ([("x", "foo")], {"x": "foo"}):
-                    with self.assertRaisesRegex(exception, message, msg=repr(sep)):
-                        uricompose(query=query, querysep=sep)
+                for query in ([("x", "foo")], {"x": "foo"}, "x=foo", b"x=foo"):
+                    self.check_error(exception, message, query=query, querysep=sep)
+                self.check_error(exception, message, querysep=sep)
 
     def test_encoding(self):
         cases = [
@@ -458,8 +414,7 @@ class ComposeTest(unittest.TestCase):
         # bytes components are not affected by encoding
         self.check("/%C3%A4", path=b"/\xc3\xa4", encoding="latin-1")
         # characters not representable in encoding
-        with self.assertRaises(UnicodeEncodeError):
-            uricompose(path="/\u20ac", encoding="latin-1")
+        self.check_error(UnicodeEncodeError, "", path="/\u20ac", encoding="latin-1")
 
     def test_fragment(self):
         cases = [
@@ -472,6 +427,8 @@ class ComposeTest(unittest.TestCase):
             ("#foo%20bar", b"foo bar"),
             ("#a/b?c:d@e", "a/b?c:d@e"),
             ("#a/b?c:d@e", b"a/b?c:d@e"),
+            ("#!$&'()*+,;=", "!$&'()*+,;="),
+            ("#!$&'()*+,;=", b"!$&'()*+,;="),
             ("#a%23b", "a#b"),
             ("#a%23b", b"a#b"),
             ("#%C3%A4", "\xe4"),
@@ -481,7 +438,4 @@ class ComposeTest(unittest.TestCase):
             self.check(uri, fragment=fragment)
         # invalid fragment type
         for fragment in (True, 42, 3.14, ["nose"]):
-            with self.assertRaisesRegex(
-                TypeError, "Invalid URI string type", msg="fragment=%r" % fragment
-            ):
-                uricompose(fragment=fragment)  # type: ignore
+            self.check_error(TypeError, "Invalid URI string type", fragment=fragment)

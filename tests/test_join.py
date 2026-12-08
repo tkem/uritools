@@ -6,16 +6,17 @@ from uritools import urijoin
 class JoinTest(unittest.TestCase):
     RFC3986_BASE = "http://a/b/c/d;p?q"
 
-    def check(self, base, ref, expected, strict=False):
-        self.assertEqual(expected, urijoin(base, ref, strict))
-        # base as bytes, ref as str
-        self.assertEqual(expected, urijoin(base.encode(), ref, strict))
-        # base as str, ref as bytes
-        self.assertEqual(expected, urijoin(base, ref.encode(), strict))
-        # both base and ref as bytes
+    def check(self, base, ref, expected, **kwargs):
+        self.assertEqual(expected, urijoin(base, ref, **kwargs))
+        self.assertEqual(expected, urijoin(base.encode(), ref, **kwargs))
+        self.assertEqual(expected, urijoin(base, ref.encode(), **kwargs))
         self.assertEqual(
-            expected.encode(), urijoin(base.encode(), ref.encode(), strict)
+            expected.encode(), urijoin(base.encode(), ref.encode(), **kwargs)
         )
+
+    def check_error(self, exception, message, func, *args):
+        with self.assertRaisesRegex(exception, message, msg="%r%r" % (func, args)):
+            func(*args)
 
     def test_rfc3986_normal(self):
         """urijoin test cases from RFC 3986 5.4.1. Normal Examples"""
@@ -63,8 +64,8 @@ class JoinTest(unittest.TestCase):
         self.check(self.RFC3986_BASE, "g?y/../x", "http://a/b/c/g?y/../x")
         self.check(self.RFC3986_BASE, "g#s/./x", "http://a/b/c/g#s/./x")
         self.check(self.RFC3986_BASE, "g#s/../x", "http://a/b/c/g#s/../x")
-        self.check(self.RFC3986_BASE, "http:g", "http:g", True)
-        self.check(self.RFC3986_BASE, "http:g", "http://a/b/c/g", False)
+        self.check(self.RFC3986_BASE, "http:g", "http:g", strict=True)
+        self.check(self.RFC3986_BASE, "http:g", "http://a/b/c/g", strict=False)
 
     def test_scheme_case(self):
         # RFC 3986 3.1: scheme names are case-insensitive
@@ -109,8 +110,6 @@ class JoinTest(unittest.TestCase):
     def test_type_errors(self):
         for value in (None, True, 42, 3.14, ["foo"], bytearray(b"foo")):
             for base in ("http://a/", b"http://a/"):
-                with self.assertRaises(TypeError, msg="ref=%r" % value):
-                    urijoin(base, value)  # type: ignore
+                self.check_error(TypeError, "", urijoin, base, value)
             for ref in ("b", b"b"):
-                with self.assertRaises(TypeError, msg="base=%r" % value):
-                    urijoin(value, ref)  # type: ignore
+                self.check_error(TypeError, "", urijoin, value, ref)

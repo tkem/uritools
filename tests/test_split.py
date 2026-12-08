@@ -10,6 +10,10 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(result, parts, "Error parsing %r" % uri)
         self.assertEqual(result.geturi(), uri, "Error recomposing %r" % uri)
 
+    def check_error(self, exception, message, func, *args):
+        with self.assertRaisesRegex(exception, message, msg="%r%r" % (func, args)):
+            func(*args)
+
     def test_rfc3986(self):
         """urisplit test cases from [RFC3986] 3. Syntax Components"""
         cases = [
@@ -311,22 +315,16 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(urisplit(uri).getauthority(default), authority)
             self.assertEqual(urisplit(uri.encode()).getauthority(default), authority)
         for uri in ["http://[::1/", "http://::1]/"]:
-            with self.assertRaisesRegex(
-                ValueError, "mismatched brackets", msg="%r" % uri
-            ):
-                urisplit(uri).getauthority()
-            with self.assertRaisesRegex(
-                ValueError, "mismatched brackets", msg="%r" % uri
-            ):
-                urisplit(uri.encode()).getauthority()
-        with self.assertRaisesRegex(TypeError, "Invalid default type"):
-            urisplit("").getauthority(42)  # type: ignore
-        with self.assertRaisesRegex(TypeError, "Invalid default type"):
-            urisplit(b"").getauthority(42)  # type: ignore
-        with self.assertRaisesRegex(ValueError, "Invalid default length"):
-            urisplit("").getauthority(("userinfo", "test.python.org"))  # type: ignore
-        with self.assertRaisesRegex(ValueError, "Invalid default length"):
-            urisplit(b"").getauthority((b"userinfo", b"test.python.org"))  # type: ignore
+            for parts in (urisplit(uri), urisplit(uri.encode())):
+                self.check_error(ValueError, "mismatched brackets", parts.getauthority)
+        for parts, default in [
+            (urisplit(""), ("userinfo", "test.python.org")),
+            (urisplit(b""), (b"userinfo", b"test.python.org")),
+        ]:
+            self.check_error(TypeError, "Invalid default type", parts.getauthority, 42)
+            self.check_error(
+                ValueError, "Invalid default length", parts.getauthority, default
+            )
 
     def test_gethost(self):
         from ipaddress import IPv4Address, IPv6Address
@@ -340,14 +338,8 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(urisplit(uri).gethost(), host)
             self.assertEqual(urisplit(uri.encode()).gethost(), host)
         for uri in ["http://[::1/", "http://::1]/"]:
-            with self.assertRaisesRegex(
-                ValueError, "mismatched brackets", msg="%r" % uri
-            ):
-                urisplit(uri).gethost()
-            with self.assertRaisesRegex(
-                ValueError, "mismatched brackets", msg="%r" % uri
-            ):
-                urisplit(uri.encode()).gethost()
+            for parts in (urisplit(uri), urisplit(uri.encode())):
+                self.check_error(ValueError, "mismatched brackets", parts.gethost)
 
     def test_getport(self):
         for uri in ["foo://bar", "foo://bar:", "foo://bar/", "foo://bar:/"]:
@@ -449,6 +441,10 @@ class SplitTest(unittest.TestCase):
                     querydict,
                     "Error parsing query dict for %r" % query,
                 )
+        self.assertEqual(urisplit("foo").getquery(default="bar"), "bar")
+        self.assertEqual(urisplit("foo?").getquery(default="bar"), "")
+        self.assertEqual(urisplit(b"foo").getquery(default="bar"), "bar")
+        self.assertEqual(urisplit(b"foo?").getquery(default="bar"), "")
 
     def test_getquerysep(self):
         cases = [
@@ -480,14 +476,26 @@ class SplitTest(unittest.TestCase):
             )
         for sep in (None, True, 42, 3.14, ["&"], bytearray(b"&")):
             for parts in (urisplit("?a=b"), urisplit(b"?a=b")):
-                with self.assertRaisesRegex(
-                    TypeError, "Invalid separator type", msg="sep=%r" % sep
-                ):
-                    parts.getquerylist(sep)  # type: ignore
-                with self.assertRaisesRegex(
-                    TypeError, "Invalid separator type", msg="sep=%r" % sep
-                ):
-                    parts.getquerydict(sep)  # type: ignore
+                for method in (parts.getquerylist, parts.getquerydict):
+                    self.check_error(TypeError, "Invalid separator type", method, sep)
+
+    def test_getfragment(self):
+        self.assertEqual(urisplit("foo").getfragment(default="bar"), "bar")
+        self.assertEqual(urisplit("foo#").getfragment(default="bar"), "")
+        self.assertEqual(urisplit(b"foo").getfragment(default="bar"), "bar")
+        self.assertEqual(urisplit(b"foo#").getfragment(default="bar"), "")
+
+    def test_transform(self):
+        cases = [
+            ("../g?y#s", {}, "http://a/b/g?y#s"),
+            ("http:g", {}, "http://a/b/c/g"),
+            ("http:g", {"strict": True}, "http:g"),
+        ]
+        for ref, kwargs, uri in cases:
+            parts = urisplit("http://a/b/c/d;p?q").transform(ref, **kwargs)
+            self.assertEqual(parts, urisplit(uri))
+            parts = urisplit(b"http://a/b/c/d;p?q").transform(ref.encode(), **kwargs)
+            self.assertEqual(parts, urisplit(uri.encode()))
 
     def test_ipv4_literal(self):
         cases = [
@@ -634,22 +642,18 @@ class SplitTest(unittest.TestCase):
             "http://[v7.future]",
         ]
         for uri in uris:
-            with self.assertRaises(ValueError, msg="%r" % uri):
-                urisplit(uri).gethost()
-            with self.assertRaises(ValueError, msg="%r" % uri.encode("ascii")):
-                urisplit(uri.encode("ascii")).gethost()
+            for parts in (urisplit(uri), urisplit(uri.encode("ascii"))):
+                self.check_error(ValueError, "", parts.gethost)
         # RFC 3986 3.2.2: the IPvFuture version flag is case-insensitive
         for uri in ["http://[v7.future]/", "http://[V7.future]/"]:
-            with self.assertRaisesRegex(ValueError, "mechanism not supported"):
-                urisplit(uri).gethost()
-            with self.assertRaisesRegex(ValueError, "mechanism not supported"):
-                urisplit(uri.encode("ascii")).gethost()
+            for parts in (urisplit(uri), urisplit(uri.encode("ascii"))):
+                self.check_error(ValueError, "mechanism not supported", parts.gethost)
         # RFC 3986 3.2.2: an IPv6address has no zone identifier
         for uri in ["http://[fe80::1%eth0]/", "http://[fe80::1%25eth0]/"]:
-            with self.assertRaisesRegex(ValueError, "Zone identifier not supported"):
-                urisplit(uri).gethost()
-            with self.assertRaisesRegex(ValueError, "Zone identifier not supported"):
-                urisplit(uri.encode("ascii")).gethost()
+            for parts in (urisplit(uri), urisplit(uri.encode("ascii"))):
+                self.check_error(
+                    ValueError, "Zone identifier not supported", parts.gethost
+                )
 
     def test_encoding_none(self):
         uri = "foo://user@example.com:8042/over/there?name=ferret#nose"

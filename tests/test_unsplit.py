@@ -8,6 +8,10 @@ class UnsplitTest(unittest.TestCase):
         result = uriunsplit(split)
         self.assertEqual(result, uri)
 
+    def check_error(self, exception, message, func, *args):
+        with self.assertRaisesRegex(exception, message, msg="%r%r" % (func, args)):
+            func(*args)
+
     def test_rfc3986_3(self):
         """uriunsplit test cases from [RFC3986] 3. Syntax Components"""
         cases = [
@@ -42,5 +46,4 @@ class UnsplitTest(unittest.TestCase):
             (None, None, "/over/there", b"name=ferret", None),
         ]
         for parts in cases:
-            with self.assertRaises(TypeError):
-                uriunsplit(parts)
+            self.check_error(TypeError, "", uriunsplit, parts)
